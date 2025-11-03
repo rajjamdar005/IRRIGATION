@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Plant Dashboard • Smart Irrigation</title>
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+
+<style>
+  :root{
+    --bg:#f8fafb;
+    --panel:#ffffff;
+    --accent:#22c55e;
+    --accent-light:#bbf7d0;
+    --muted:#6b7280;
+    --card-border:#e5e7eb;
+    --danger:#ef4444;
+    --font: "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;background:var(--bg);color:#111;font-family:var(--font);}
+
+  .app{
+    max-width:1200px;margin:32px auto;padding:18px;
+    display:grid;grid-template-columns:280px 1fr 320px;gap:18px;align-items:start;
+  }
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--card-border);
+    border-radius:14px;
+    box-shadow:0 6px 18px rgba(0,0,0,0.04);
+    padding:20px;
+    transition:transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .card:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,0.05);}
+
+  /* Left: Plant info */
+  .plant-header{display:flex;align-items:center;gap:12px;}
+  .plant-icon{
+    width:64px;height:64px;border-radius:12px;
+    background:linear-gradient(180deg,#dcfce7,#f0fdf4);
+    border:1px solid #bbf7d0;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .plant-title{font-weight:700;font-size:18px;color:#111;}
+  .plant-sub{font-size:12px;color:var(--muted);margin-top:4px;}
+
+  .plant-stats{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .stat{border:1px solid var(--card-border);border-radius:10px;padding:12px;background:#f9fafb;text-align:left;}
+  .stat .label{font-size:12px;color:var(--muted);}
+  .stat .val{font-size:20px;font-weight:700;color:var(--accent);}
+
+  .latest-table{margin-top:14px;width:100%;border-collapse:collapse;font-size:13px;}
+  .latest-table td,.latest-table th{padding:8px;border-bottom:1px solid #f1f3f4;}
+  .latest-table th{font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);text-align:left;}
+
+  /* Center: Charts */
+  .center-panel{display:flex;flex-direction:column;gap:16px;}
+  .panel h3{margin:0;font-size:14px;font-weight:600;color:#111;}
+  .panel .sub{font-size:12px;color:var(--muted);margin-top:4px;}
+  .temp-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+  .big-temp{font-size:28px;font-weight:800;color:var(--accent);}
+  .mini-legend{display:flex;gap:10px;margin-top:8px;font-size:12px;color:var(--muted);}
+
+  /* Right: Gauges */
+  .gauges{display:flex;flex-direction:column;gap:16px;}
+  .gauge-card{text-align:center;}
+  .gauge-title{font-size:13px;color:var(--muted);}
+  .gauge-value{font-size:22px;font-weight:700;margin-top:6px;color:#111;}
+
+  @media(max-width:980px){
+    .app{grid-template-columns:1fr;gap:16px;}
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- LEFT -->
+    <div class="card">
+      <div class="plant-header">
+        <div class="plant-icon">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2C10.3 6 6 8 6 8s2.2 0 3 2c1 2.5-1 4-1 4s2-1 4 0c1 0 2-2 2-2s1.5-3.2 0-5.5C14.8 6 13.5 4 12 2z" fill="#22c55e"/>
+            <path d="M4 20c2-2 8-2 8-2s6 0 8 2v2H4v-2z" fill="#bbf7d0"/>
+          </svg>
+        </div>
+        <div>
+          <div class="plant-title">PLANT #14</div>
+          <div class="plant-sub">Smart Irrigation Monitor</div>
+        </div>
+      </div>
+
+      <div class="plant-stats">
+        <div class="stat"><div class="label">Temperature</div><div class="val" id="tempVal">-- °C</div></div>
+        <div class="stat"><div class="label">Humidity</div><div class="val" id="humVal">-- %</div></div>
+        <div class="stat"><div class="label">Moisture</div><div class="val" id="moistVal">-- %</div></div>
+        <div class="stat"><div class="label">Updated</div><div class="val" id="updateVal">--</div></div>
+      </div>
+
+      <table class="latest-table">
+        <thead><tr><th>Metric</th><th>Latest</th></tr></thead>
+        <tbody>
+          <tr><td>Temperature</td><td id="tbl-temp">-- °C</td></tr>
+          <tr><td>Humidity</td><td id="tbl-hum">-- %</td></tr>
+          <tr><td>Soil Moisture</td><td id="tbl-moist">-- %</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- CENTER -->
+    <div class="center-panel">
+      <div class="card panel">
+        <div class="temp-header">
+          <div><h3>Temperature Trend</h3><div class="sub">Last 24 readings</div></div>
+          <div class="big-temp" id="bigTemp">-- °C</div>
+        </div>
+        <canvas id="tempBars" style="height:160px;"></canvas>
+      </div>
+
+      <div class="card panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><h3>Soil Moisture</h3><div class="sub">Rolling Average</div></div>
+          <div style="font-size:22px;font-weight:700;" id="moistAvg">--</div>
+        </div>
+        <canvas id="moistChart" style="height:160px;"></canvas>
+        <div class="mini-legend"><div>● Green bars = readings</div><div>● Red line = avg</div></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="gauges">
+      <div class="card gauge-card panel">
+        <div class="gauge-title">Humidity</div>
+        <canvas id="humGauge" width="180" height="120"></canvas>
+        <div class="gauge-value" id="humGaugeVal">-- %</div>
+      </div>
+
+      <div class="card gauge-card panel">
+        <div class="gauge-title">Moisture</div>
+        <canvas id="moistGauge" width="180" height="120"></canvas>
+        <div class="gauge-value" id="moistGaugeVal">-- %</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const SUPABASE_URL = "https://envlpkaopmbxvuqbfopx.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVudmxwa2FvcG1ieHZ1cWJmb3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE0ODkxNTEsImV4cCI6MjA3NzA2NTE1MX0.DEUb_XYv91WPfIICwNITQXfxhMOxoaE0Y70U7vTWHpE";
+const { createClient } = supabase;
+const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let tempBarsChart, moistChart, humGaugeChart, moistGaugeChart;
+
+function initCharts(){
+  const ctxT = document.getElementById('tempBars').getContext('2d');
+  tempBarsChart = new Chart(ctxT,{
+    type:'bar',
+    data:{labels:[],datasets:[{data:[],backgroundColor:'#bbf7d0'}]},
+    options:{plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#6b7280'}},y:{ticks:{color:'#6b7280'}}}}
+  });
+
+  const ctxM=document.getElementById('moistChart').getContext('2d');
+  moistChart=new Chart(ctxM,{
+    type:'bar',
+    data:{labels:[],datasets:[
+      {type:'bar',data:[],backgroundColor:'#86efac'},
+      {type:'line',data:[],borderColor:'#ef4444',borderWidth:2,tension:0.3,pointRadius:0}
+    ]},
+    options:{plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#6b7280'}},y:{ticks:{color:'#6b7280'}}}}
+  });
+
+  const ctxH=document.getElementById('humGauge').getContext('2d');
+  humGaugeChart=new Chart(ctxH,{type:'doughnut',data:{datasets:[{data:[0,100],backgroundColor:['#86efac','#e5e7eb'],borderWidth:0}]},options:{cutout:'75%',plugins:{legend:{display:false}}}});
+
+  const ctxMG=document.getElementById('moistGauge').getContext('2d');
+  moistGaugeChart=new Chart(ctxMG,{type:'doughnut',data:{datasets:[{data:[0,100],backgroundColor:['#22c55e','#e5e7eb'],borderWidth:0}]},options:{cutout:'75%',plugins:{legend:{display:false}}}});
+}
+
+function updateGauge(chart,val){
+  const v=Math.max(0,Math.min(100,Number(val)||0));
+  chart.data.datasets[0].data=[v,100-v];
+  chart.update();
+}
+
+async function fetchData(){
+  const {data,error}=await supabaseClient.from('sensor_data').select('*').order('timestamp',{ascending:false}).limit(24);
+  if(error)return console.error(error);
+  const hist=data.reverse();
+  const labels=hist.map(r=>new Date(r.timestamp).toLocaleTimeString());
+  const temps=hist.map(r=>r.temperature);
+  const hums=hist.map(r=>r.humidity);
+  const moist=hist.map(r=>r.soil_moisture);
+
+  tempBarsChart.data.labels=labels;
+  tempBarsChart.data.datasets[0].data=temps;
+  tempBarsChart.update();
+
+  moistChart.data.labels=labels;
+  moistChart.data.datasets[0].data=moist;
+  const avgLine=moist.map((_,i,a)=>{
+    const slice=a.slice(Math.max(0,i-3),i+1).filter(n=>n!=null);
+    return slice.length? (slice.reduce((x,y)=>x+y,0)/slice.length).toFixed(1):null;
+  });
+  moistChart.data.datasets[1].data=avgLine;
+  moistChart.update();
+
+  const latest=hist[hist.length-1];
+  if(latest){
+    document.getElementById('bigTemp').textContent=`${latest.temperature} °C`;
+    document.getElementById('tempVal').textContent=`${latest.temperature} °C`;
+    document.getElementById('humVal').textContent=`${latest.humidity} %`;
+    document.getElementById('moistVal').textContent=`${latest.soil_moisture} %`;
+    document.getElementById('updateVal').textContent=new Date(latest.timestamp).toLocaleTimeString();
+
+    document.getElementById('tbl-temp').textContent=`${latest.temperature} °C`;
+    document.getElementById('tbl-hum').textContent=`${latest.humidity} %`;
+    document.getElementById('tbl-moist').textContent=`${latest.soil_moisture} %`;
+
+    updateGauge(humGaugeChart,latest.humidity);
+    updateGauge(moistGaugeChart,latest.soil_moisture);
+    document.getElementById('humGaugeVal').textContent=`${latest.humidity}%`;
+    document.getElementById('moistGaugeVal').textContent=`${latest.soil_moisture}%`;
+  }
+}
+
+initCharts();
+fetchData();
+setInterval(fetchData,800);
+</script>
+</body>
+</html>
